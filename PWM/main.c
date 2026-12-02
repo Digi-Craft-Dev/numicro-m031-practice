@@ -49,21 +49,8 @@ void SYS_Init(void)
     /*---------------------------------------------------------------------------------------------------------*/
     /* PWM clock frequency configuration                                                                       */
     /*---------------------------------------------------------------------------------------------------------*/
-    /* Set PLL clock as 96 MHz from HIRC/4 */
-    CLK_EnablePLL(CLK_PLLCTL_PLLSRC_HIRC_DIV4, 96000000);
-
-    /* Waiting for PLL clock ready */
-    CLK_WaitClockReady(CLK_STATUS_PLLSTB_Msk);
-
-    /* Select HCLK clock source as PLL and and HCLK clock divider as 2 */
-    CLK_SetHCLK(CLK_CLKSEL0_HCLKSEL_PLL, CLK_CLKDIV0_HCLK(2));
-
-    /* PWM clock frequency can be set equal or double to HCLK by choosing case 1 or case 2 */
-    /* case 1.PWM clock frequency is set equal to HCLK: select PWM module clock source as PCLK */
-//    CLK_SetModuleClock(PWM1_MODULE, CLK_CLKSEL2_PWM1SEL_PCLK0, 0);
-
-    /* case 2.PWM clock frequency is set double to HCLK: select PWM module clock source as PLL */
-    CLK_SetModuleClock(PWM1_MODULE, CLK_CLKSEL2_PWM1SEL_PLL, (uint32_t)NULL);
+    /* Select PCLK1 (equal to 48 MHz HIRC HCLK) as PWM1 clock source so it works on all M031 revisions (no PLL in rev. B & C) */
+    CLK_SetModuleClock(PWM1_MODULE, CLK_CLKSEL2_PWM1SEL_PCLK1, (uint32_t)NULL);
     /*---------------------------------------------------------------------------------------------------------*/
 
     /* Reset PWM1 module */
@@ -96,15 +83,19 @@ void UART0_Init(void)
     UART_Open(UART0, 115200);
 }
 
-static void UART0_PrintDuty(uint32_t duty)
+static void UART0_PrintPwmStatus(const char *action, uint32_t duty, uint32_t freq, uint32_t period, uint32_t cmpdat)
 {
-    char message[32] = {0};
-    uint32_t length = 0;
-    const size_t size = sizeof(message);
+    char message[96] = {0};
+    int length = 0;
 
-    length = snprintf(message, size, "PWM1 CH1 duty = %lu%%\n", duty);
+    length = snprintf(message, sizeof(message),
+                      "PWM1 CH1 [%s] duty=%lu%% freq=%luHz period=%lu cmpdat=%lu\r\n",
+                      action, duty, freq, period, cmpdat);
     if (length > 0)
-        UART_Write(UART0, (uint8_t *)message, length);
+    {
+        uint32_t write_len = ((size_t)length < sizeof(message)) ? (uint32_t)length : (uint32_t)(sizeof(message) - 1);
+        UART_Write(UART0, (uint8_t *)message, write_len);
+    }
 }
 
 /*---------------------------------------------------------------------------------------------------------*/
@@ -115,6 +106,7 @@ int main(void)
     const uint32_t step = 5;
     bool direction = false;
     uint32_t duty = 30;
+    uint32_t freq = 0;
 
     /* Unlock protected registers */
     SYS_UnlockReg();
@@ -129,17 +121,20 @@ int main(void)
     SYS_LockReg();
 
     /* Set frequency and duty of PWM1 Channel 1 to control Red LED */
-    PWM_ConfigOutputChannel(PWM1, 1, 1000, duty);
+    freq = PWM_ConfigOutputChannel(PWM1, 1, 1000, duty);
     /* Enable PWM1 Output path for channel 1 */
     PWM_EnableOutput(PWM1, BIT1);
     /* Start PWM1 Counter */
     PWM_Start(PWM1, BIT1);
 
-    UART0_PrintDuty(duty);
+    UART0_PrintPwmStatus("start", duty, freq, PWM_GET_CNR(PWM1, 1), PWM_GET_CMR(PWM1, 1));
 
     /* Make the LED connected to PB.14 breathing on NuMaker-M031SE */
     while(1)
     {
+        uint32_t period = PWM_GET_CNR(PWM1, 1);
+        uint32_t cmr = 0;
+
         if (duty < 20 || duty >= 100)
             direction = !direction;
         if (direction)
@@ -147,8 +142,13 @@ int main(void)
         else
             duty -= step;
 
-        PWM_ConfigOutputChannel(PWM1, 1, 1000, duty);
-        UART0_PrintDuty(duty);
+        cmr = (duty >= 100UL) ? period : (duty * (period + 1UL) / 100UL);
+        PWM_SET_CMR(PWM1, 1, cmr);
+        UART0_PrintPwmStatus(direction ? "increasing" : "decreasing",
+                             duty,
+                             freq,
+                             period,
+                             PWM_GET_CMR(PWM1, 1));
         CLK_SysTickDelay(100000);
     }
 

@@ -8,5 +8,5 @@ This is a "PWM" practice project.
 
 ## Expected Output
 
-* It prints PWM1 channel#1's duty cycle information via UART0 at 115200 8N1.
+* It prints PWM1 channel#1's action (`start`, `increasing`, `decreasing`), duty cycle, actual frequency, `PERIOD`, and `CMPDAT` values via UART0 at 115200 8N1.
 * M031's pin **PB.14** lights the RED LED up with the PWM duty cycle in steps, then gradually dimmed with the PWM duty cycle in steps within loop. [NuMaker-M031SE](https://www.nuvoton.com/board/numaker-m031se/?index=0)'s **PB.14** connects to the onboard LED. So, the LED lightness changes.
