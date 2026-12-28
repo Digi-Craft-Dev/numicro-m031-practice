@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "dcmotor")(type "KiCad")(uri "${KIPRJMOD}/dcmotor.kicad_sym")(options "")(descr "Local symbols for DCMotor project"))
+)
